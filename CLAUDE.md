@@ -3,6 +3,17 @@
 Swift CLI and MCP server for Reminders, Calendar, Contacts and Notes.
 `README.md` states the purpose.
 
+## Requirements
+
+Oliver set these on 2026-12-10.
+
+- Go slow: one small, reviewed step at a time.
+- AI first: agents are the main users of the CLI and the MCP server.
+- JSON first: every command prints JSON by default.
+- Model the data with care: types and JSON shapes are designed and reviewed before commands are built on them.
+- Swift, built without Xcode. Nix provides all tooling.
+- CI on GitHub Actions. CI pushes the build to the `oschrenk` Cachix cache.
+
 ## Facts
 
 - EventKit returns `nil` for the URL that the Reminders app shows. The app stores it in its database, in `ZREMCDOBJECT.ZURL`, under `~/Library/Group Containers/group.com.apple.reminders/Container_v1/Stores/`. Reading it needs Full Disk Access.
