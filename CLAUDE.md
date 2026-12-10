@@ -10,6 +10,7 @@ Oliver set these on 2026-12-10.
 - Go slow: one small, reviewed step at a time.
 - AI first: agents are the main users of the CLI and the MCP server.
 - JSON first: every command prints JSON by default.
+- Agents learn the tool from its help text. Every command has `--help` with examples. No skill and no MCP server until the help text proves not enough.
 - Model the data with care: types and JSON shapes are designed and reviewed before commands are built on them.
 - Swift, built without Xcode. Nix provides all tooling.
 - CI on GitHub Actions. CI pushes the build to the `oschrenk` Cachix cache.
