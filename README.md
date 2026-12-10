@@ -1,13 +1,13 @@
 # `orchard`
 
-One CLI and MCP server for the Apple personal data apps on macOS: Reminders, Calendar, Contacts and Notes.
+One CLI for the Apple personal data apps on macOS: Reminders, Calendar, Contacts and Notes.
 
 ```text
 orchard reminders ...
 orchard calendar ...
 orchard contacts ...
 orchard notes ...
-orchard mcp
 ```
 
 Output is JSON by default, for agents and scripts.
+Agents learn the commands from `orchard --help`.

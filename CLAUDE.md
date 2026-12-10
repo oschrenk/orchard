@@ -1,6 +1,6 @@
 # `orchard`
 
-Swift CLI and MCP server for Reminders, Calendar, Contacts and Notes.
+Swift CLI for Reminders, Calendar, Contacts and Notes.
 `README.md` states the purpose.
 
 ## Requirements
