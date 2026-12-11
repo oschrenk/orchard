@@ -9,6 +9,6 @@ let package = Package(
   ],
   targets: [
     .executableTarget(name: "orchard"),
-    .testTarget(name: "orchardTests", dependencies: ["orchard"]),
+    .testTarget(name: "orchardTests", dependencies: ["orchard"], exclude: ["Fixtures"]),
   ]
 )
