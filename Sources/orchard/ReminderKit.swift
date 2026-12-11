@@ -7,6 +7,8 @@ struct KitList: Equatable {
   let group: String?
   /// In the order Reminders.app shows them.
   let sections: [ReminderList.Section]
+  /// Reminder IDs in the list's manual order, `REMList.reminderIDsOrdering`.
+  var order: [String] = []
 }
 
 private let frameworkPath = "/System/Library/PrivateFrameworks/ReminderKit.framework/ReminderKit"
@@ -49,6 +51,9 @@ func kitLists() throws -> [KitList] {
             id: uuid(cast(section.value(forKey: "remObjectID"), NSObject.self)),
             title: cast(section.value(forKey: "displayName"), String.self)
           )
+        },
+        order: cast(list.value(forKey: "reminderIDsOrdering"), NSOrderedSet.self).array.map { id in
+          try uuid(cast(id, NSObject.self))
         }
       ))
     } catch {

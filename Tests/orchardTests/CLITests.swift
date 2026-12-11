@@ -34,6 +34,9 @@ func exitCodes(code: OrchardError.Code, exitCode: Int32) {
 @Test(arguments: [
   ["reminders", "find", "--no-such-flag"],
   ["reminders", "find", "--limit"],
+  ["reminders", "find", "--limit", "-1"],
+  ["reminders", "find", "--limit", "x"],
+  ["reminders", "find", "--due-before", "31.12.2026"],
   ["reminders", "get"],
   ["reminders", "get", "A", "B"],
   ["reminders", "lists", "extra"],
@@ -45,11 +48,6 @@ func parseErrorsAreUsage(arguments: [String]) throws {
   let error = try #require(error(arguments))
   #expect(error.code == .usage)
   #expect(error.hint?.contains("--help") == true)
-}
-
-@Test func findStubFails() {
-  let arguments = ["reminders", "find", "--list", "X", "--text", "T", "--limit", "3", "--due-before", "2026-12-31"]
-  #expect(error(arguments)?.code == .failed)
 }
 
 @Test(arguments: [

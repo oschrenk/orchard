@@ -53,7 +53,7 @@ let commands: [Command] = [
       "orchard reminders find --list 9E8F0A1B-2C3D-4E5F-6071-8293A4B5C6D7",
       "orchard reminders find --text invoice --due-before 2026-12-31 --limit 10",
     ],
-    run: notImplemented(["reminders", "find"])
+    run: findJSON
   ),
   Command(
     path: ["reminders", "get"],
@@ -64,12 +64,6 @@ let commands: [Command] = [
     run: { try reminderJSON(id: $0.arguments[0]) }
   ),
 ]
-
-func notImplemented(_ path: [String]) -> @Sendable (Invocation) throws -> Data {
-  { _ in
-    throw OrchardError(code: .failed, message: "`\(commandLine(path))` is not implemented yet.", hint: nil)
-  }
-}
 
 func commandLine(_ path: [String]) -> String {
   (["orchard"] + path).joined(separator: " ")
