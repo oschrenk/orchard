@@ -1,2 +1,4 @@
 # The global ignore hides it; this repo tracks it.
 !.envrc
+.build/
+result
