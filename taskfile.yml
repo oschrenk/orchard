@@ -1,0 +1,10 @@
+version: '3'
+tasks:
+  format:
+    cmds:
+      - swiftformat Package.swift Sources Tests
+  check:
+    cmds:
+      - swift test --disable-xctest
+      - swiftformat --lint Package.swift Sources Tests
+      - swiftlint
