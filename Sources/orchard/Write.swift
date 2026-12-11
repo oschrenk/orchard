@@ -11,6 +11,7 @@ struct ReminderEdit: Equatable {
   var priority: Priority?
   var due: DateComponents??
   var completed: Date??
+  var section: String??
 
   init(_ invocation: Invocation, path: [String], timeZone: TimeZone = .current, now: Date = Date()) throws {
     /// `nil` when the flag is absent; a usage error when `parse` rejects its value.
@@ -24,6 +25,7 @@ struct ReminderEdit: Equatable {
     title = try value("--title", "a title that is not empty") { $0.isEmpty ? nil : $0 }
     list = try value("--list", "a list ID") { $0.isEmpty ? nil : $0 }
     notes = invocation.options["--notes"].map { $0.isEmpty ? nil : $0 }
+    section = invocation.options["--section"].map { $0.isEmpty ? nil : $0 }
     url = try value("--url", "a URL such as https://example.com, or \"\" to remove it") { text -> URL?? in
       text.isEmpty ? .some(nil) : URL(string: text).flatMap { $0.scheme == nil ? nil : $0 }.map(Optional.some)
     }
@@ -65,6 +67,17 @@ func parseDue(_ text: String, in timeZone: TimeZone = .current) -> DateComponent
   return components
 }
 
+/// A usage error unless `section` is `nil`, `.some(nil)` or a section of the list `list` in `lists`.
+func checkSection(_ section: String??, list: String?, in lists: [KitList], path: [String]) throws {
+  guard case let .some(id?) = section else { return }
+  guard lists.first(where: { $0.id == list })?.sections.contains(where: { $0.id == id }) == true else {
+    throw usageError(
+      "`--section` needs a section of the reminder's list, not `\(id)`. Run `orchard reminders lists` to see IDs.",
+      help: path
+    )
+  }
+}
+
 /// `orchard reminders add`.
 func addJSON(_ invocation: Invocation) throws -> Data {
   let path = ["reminders", "add"]
@@ -74,12 +87,24 @@ func addJSON(_ invocation: Invocation) throws -> Data {
   guard let list = edit.list ?? store.defaultCalendarForNewReminders()?.calendarIdentifier else {
     throw usageError("There is no default list. Pass `--list`.", help: path)
   }
+  if edit.section != nil {
+    try checkSection(edit.section, list: list, in: kitLists(), path: path)
+  }
   return try reminderJSON(id: kitSave(edit, reminder: nil, list: list))
 }
 
 /// `orchard reminders update ID`.
 func updateJSON(_ invocation: Invocation) throws -> Data {
-  let edit = try ReminderEdit(invocation, path: ["reminders", "update"])
-  _ = try reminderStore()
-  return try reminderJSON(id: kitSave(edit, reminder: invocation.arguments[0], list: edit.list))
+  let path = ["reminders", "update"]
+  let edit = try ReminderEdit(invocation, path: path)
+  let id = invocation.arguments[0]
+  let store = try reminderStore()
+  var list = edit.list
+  if edit.section != nil {
+    list = list ?? (store.calendarItem(withIdentifier: id) as? EKReminder)?.calendar?.calendarIdentifier
+    if list != nil {
+      try checkSection(edit.section, list: list, in: kitLists(), path: path)
+    }
+  }
+  return try reminderJSON(id: kitSave(edit, reminder: id, list: list))
 }

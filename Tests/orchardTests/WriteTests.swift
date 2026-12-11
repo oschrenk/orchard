@@ -38,3 +38,23 @@ func priorityWritesTheNumberThatReadsBackAsTheSameWord(priority: Priority, store
   #expect(priority.stored == stored)
   #expect(Priority(stored: stored) == priority)
 }
+
+@Test func sectionFlagKeepsAbsentAndClearsEmpty() throws {
+  #expect(try ReminderEdit(Invocation(), path: []).section == nil)
+  #expect(try ReminderEdit(Invocation(options: ["--section": ""]), path: []).section == .some(nil))
+  #expect(try ReminderEdit(Invocation(options: ["--section": "S1"]), path: []).section == "S1")
+}
+
+@Test func sectionMustBelongToTheTargetList() throws {
+  let lists = [
+    KitList(id: "L1", group: nil, sections: [.init(id: "S1", title: "One")]),
+    KitList(id: "L2", group: nil, sections: [.init(id: "S3", title: "Three")]),
+  ]
+  try checkSection("S1", list: "L1", in: lists, path: [])
+  try checkSection(.some(nil), list: "L1", in: lists, path: [])
+  for (section, list) in [("S3", "L1"), ("S1", "L3"), ("DELETED", "L1")] {
+    #expect { try checkSection(section, list: list, in: lists, path: []) } throws: {
+      ($0 as? OrchardError)?.code == .usage
+    }
+  }
+}

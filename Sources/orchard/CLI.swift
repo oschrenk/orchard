@@ -95,6 +95,7 @@ let editOptions = [
   Option(name: "--url", value: "URL", help: "The URL that Reminders.app shows."),
   Option(name: "--priority", value: "WORD", help: "none, low, medium or high."),
   Option(name: "--due", value: "DATE", help: "2026-12-12 (all day), 2026-12-12T09:00, or a form that `get` prints."),
+  Option(name: "--section", value: "ID", help: "A section of the list, from `lists`; \"\" removes the section."),
 ]
 
 func commandLine(_ path: [String]) -> String {

@@ -87,7 +87,10 @@ private let writeSelectors = [
   ],
   "REMReminderStorage": ["setPriority:", "setCompletionDate:"],
   "REMReminderAttachmentContextChangeItem": ["setURLAttachmentWithURL:", "removeURLAttachments"],
-  "REMListChangeItem": ["addReminderChangeItem:"],
+  "REMListChangeItem": ["addReminderChangeItem:", "sectionsContextChangeItem"],
+  "REMListSectionContextChangeItem": ["setUnsavedMembershipsOfRemindersInSections:"],
+  "REMMemberships": ["initWithMemberships:"],
+  "REMMembership": ["initWithMemberIdentifier:groupIdentifier:isObsolete:modifiedOn:"],
 ]
 
 private typealias Call = @convention(c) (AnyObject, Selector) -> AnyObject?
@@ -99,6 +102,9 @@ private typealias SetBool = @convention(c) (AnyObject, Selector, ObjCBool) -> Vo
 private typealias Perform = @convention(c) (AnyObject, Selector, UnsafeMutablePointer<NSError?>) -> ObjCBool
 private typealias Fetch = @convention(c) (AnyObject, Selector, AnyObject, UnsafeMutablePointer<NSError?>) -> AnyObject?
 private typealias Initialize = @convention(c) (Unmanaged<AnyObject>, Selector, AnyObject) -> Unmanaged<AnyObject>?
+private typealias InitializeMembership = @convention(c) (
+  Unmanaged<AnyObject>, Selector, AnyObject, AnyObject?, ObjCBool, AnyObject
+) -> Unmanaged<AnyObject>?
 
 /// The implementation of `name` on `target`; a forwarded selector gets the forwarding one.
 private func imp<T>(_ target: NSObject, _ name: String, _: T.Type) -> (T, Selector) {
@@ -122,11 +128,14 @@ private func set(_ target: NSObject, _ name: String, _ value: AnyObject?) {
 func kitSave(_ edit: ReminderEdit, reminder id: String?, list listID: String?) throws -> String {
   let store = try kitStore(writeSelectors)
   let request = try saveRequest(store)
-  let item = try changeItem(store: store, request: request, title: edit.title, reminder: id, list: listID)
+  let (item, listItem) = try changeItem(store: store, request: request, title: edit.title, reminder: id, list: listID)
   if id != nil, let title = edit.title {
     set(item, "setTitleAsString:", title as NSString)
   }
   apply(edit, to: item)
+  if let section = edit.section, let listItem {
+    try setSection(section, of: item, in: listItem)
+  }
   let (save, selector) = imp(request, "saveSynchronouslyWithError:", Perform.self)
   var error: NSError?
   guard save(request, selector, &error).boolValue else {
@@ -139,16 +148,39 @@ func kitSave(_ edit: ReminderEdit, reminder id: String?, list listID: String?) t
 }
 
 private func saveRequest(_ store: NSObject) throws -> NSObject {
-  let initWithStore = NSSelectorFromString("initWithStore:")
-  guard let requestClass = NSClassFromString("REMSaveRequest") as? NSObject.Type,
-        let allocated = requestClass.perform(NSSelectorFromString("alloc")),
-        let initialize = class_getMethodImplementation(requestClass, initWithStore),
-        let request = unsafeBitCast(initialize, to: Initialize.self)(allocated, initWithStore, store)?
+  try create("REMSaveRequest", "initWithStore:", Initialize.self) { $0($1, $2, store) }
+}
+
+/// A new `className` from `initializer`, which `call` sends with the allocated object and the selector.
+private func create<T>(
+  _ className: String, _ initializer: String, _: T.Type,
+  _ call: (T, Unmanaged<AnyObject>, Selector) -> Unmanaged<AnyObject>?
+) throws -> NSObject {
+  let selector = NSSelectorFromString(initializer)
+  guard let type = NSClassFromString(className) as? NSObject.Type,
+        let allocated = type.perform(NSSelectorFromString("alloc")),
+        let implementation = class_getMethodImplementation(type, selector),
+        let object = call(unsafeBitCast(implementation, to: T.self), allocated, selector)?
           .takeRetainedValue() as? NSObject
   else {
-    throw OrchardError(code: .failed, message: "ReminderKit did not create a save request.", hint: nil)
+    throw OrchardError(code: .failed, message: "ReminderKit did not create a \(className).", hint: nil)
   }
-  return request
+  return object
+}
+
+/// Puts the reminder of `item` into `section` of the list of `listItem`, or out of its section when `section` is `nil`.
+/// The save merges this one membership into the list's others; a newer `modifiedOn` wins.
+private func setSection(_ section: String?, of item: NSObject, in listItem: NSObject) throws {
+  let member = try cast(cast(item.value(forKey: "objectID"), NSObject.self).value(forKey: "uuid"), NSUUID.self)
+  let group = section.flatMap(UUID.init(uuidString:)) as NSUUID?
+  let membership = try create(
+    "REMMembership", "initWithMemberIdentifier:groupIdentifier:isObsolete:modifiedOn:", InitializeMembership.self
+  ) { $0($1, $2, member, group, ObjCBool(group == nil), NSDate()) }
+  let memberships = try create("REMMemberships", "initWithMemberships:", Initialize.self) {
+    $0($1, $2, NSSet(object: membership))
+  }
+  let context = try cast(send(listItem, "sectionsContextChangeItem"), NSObject.self)
+  set(context, "setUnsavedMembershipsOfRemindersInSections:", memberships)
 }
 
 /// The `REMList` or `REMReminder` with this ID, or `nil` when there is none.
@@ -164,10 +196,10 @@ private func fetch(_ store: NSObject, _ entity: String, _ id: String) -> NSObjec
 }
 
 /// The change item of the reminder `id`, moved to `listID` when that is another list,
-/// or of a new reminder with `title` in `listID`.
+/// or of a new reminder with `title` in `listID`; and the change item of `listID`.
 private func changeItem(
   store: NSObject, request: NSObject, title: String?, reminder id: String?, list listID: String?
-) throws -> NSObject {
+) throws -> (item: NSObject, list: NSObject?) {
   var listItem: NSObject?
   if let listID {
     guard let list = fetch(store, "REMList", listID) else {
@@ -180,7 +212,7 @@ private func changeItem(
   }
   guard let id else {
     let (call, selector) = imp(request, "addReminderWithTitle:toListChangeItem:", CallObjects.self)
-    return try cast(call(request, selector, title as NSString?, listItem), NSObject.self)
+    return try (cast(call(request, selector, title as NSString?, listItem), NSObject.self), listItem)
   }
   guard let reminder = fetch(store, "REMReminder", id) else {
     throw OrchardError(
@@ -192,7 +224,7 @@ private func changeItem(
   if let listItem, current != listID.flatMap(UUID.init(uuidString:)) {
     set(listItem, "addReminderChangeItem:", item)
   }
-  return item
+  return (item, listItem)
 }
 
 /// Sets every field of `edit` except the title and the list.
