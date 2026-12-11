@@ -38,7 +38,7 @@ let commands: [Command] = [
     path: ["reminders", "lists"],
     summary: "Print all reminder lists as a JSON array.",
     examples: ["orchard reminders lists"],
-    run: notImplemented(["reminders", "lists"])
+    run: { _ in try listsJSON() }
   ),
   Command(
     path: ["reminders", "find"],

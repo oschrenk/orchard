@@ -48,7 +48,6 @@ func parseErrorsAreUsage(arguments: [String]) throws {
 }
 
 @Test(arguments: [
-  ["reminders", "lists"],
   ["reminders", "find", "--list", "X", "--text", "T", "--limit", "3", "--due-before", "2026-12-31"],
   ["reminders", "get", "X", "--rich"],
 ])
