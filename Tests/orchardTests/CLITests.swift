@@ -47,11 +47,8 @@ func parseErrorsAreUsage(arguments: [String]) throws {
   #expect(error.hint?.contains("--help") == true)
 }
 
-@Test(arguments: [
-  ["reminders", "find", "--list", "X", "--text", "T", "--limit", "3", "--due-before", "2026-12-31"],
-  ["reminders", "get", "X", "--rich"],
-])
-func stubsFail(arguments: [String]) {
+@Test func findStubFails() {
+  let arguments = ["reminders", "find", "--list", "X", "--text", "T", "--limit", "3", "--due-before", "2026-12-31"]
   #expect(error(arguments)?.code == .failed)
 }
 

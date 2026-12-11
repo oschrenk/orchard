@@ -61,7 +61,7 @@ let commands: [Command] = [
     arguments: ["ID"],
     options: [Option(name: "--rich", value: nil, help: "Add the keys that only ReminderKit can read.")],
     examples: ["orchard reminders get F0EAC5BD-E70D-4617-904A-2E60784894A5"],
-    run: notImplemented(["reminders", "get"])
+    run: { try reminderJSON(id: $0.arguments[0]) }
   ),
 ]
 

@@ -3,14 +3,7 @@ import Foundation
 
 /// `orchard reminders lists`: EventKit lists with the group and sections from ReminderKit.
 func listsJSON() throws -> Data {
-  guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else {
-    throw OrchardError(
-      code: .permission,
-      message: "orchard has no full access to Reminders.",
-      hint: "Allow the app that runs orchard in System Settings > Privacy & Security > Reminders."
-    )
-  }
-  let store = EKEventStore()
+  let store = try reminderStore()
   let defaultID = store.defaultCalendarForNewReminders()?.calendarIdentifier
   let lists = try store.calendars(for: .reminder).map { calendar in
     ReminderList(

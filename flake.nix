@@ -17,7 +17,9 @@
         nativeBuildInputs = [
           pkgs.swiftPackages.swift
           pkgs.swiftPackages.swiftpm
+          pkgs.pkg-config
         ];
+        buildInputs = [ pkgs.sqlite ];
         doCheck = true;
         installPhase = ''
           install -Dm755 "$(swiftpmBinPath)/orchard" $out/bin/orchard
@@ -34,6 +36,8 @@
           pkgs.swiftformat
           pkgs.swiftlint
           pkgs.go-task
+          pkgs.pkg-config
+          pkgs.sqlite
         ];
         # swiftlint loads sourcekitd from Xcode unless dyld finds it here.
         DYLD_FRAMEWORK_PATH = "${pkgs.swiftPackages.swift}/lib";
