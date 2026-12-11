@@ -1,23 +1,10 @@
 version: '3'
 tasks:
-  build:
-    cmds:
-      - swift build
-  test:
-    cmds:
-      - swift test --disable-xctest
   format:
     cmds:
       - swiftformat Package.swift Sources Tests
-  format-check:
-    cmds:
-      - swiftformat --lint Package.swift Sources Tests
-  lint:
-    cmds:
-      - swiftlint
   check:
     cmds:
-      - task: build
-      - task: test
-      - task: format-check
-      - task: lint
+      - swift test --disable-xctest
+      - swiftformat --lint Package.swift Sources Tests
+      - swiftlint
