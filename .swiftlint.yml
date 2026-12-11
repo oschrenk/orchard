@@ -2,3 +2,5 @@ included:
   - Sources
   - Tests
 strict: true
+disabled_rules:
+  - trailing_comma

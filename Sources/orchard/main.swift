@@ -1,11 +1,10 @@
 import Foundation
 
-let usage = "usage: orchard version"
-
-switch CommandLine.arguments.dropFirst().first {
-case "version":
-  try FileHandle.standardOutput.write(versionJSON() + Data("\n".utf8))
-default:
-  FileHandle.standardError.write(Data((usage + "\n").utf8))
-  exit(64)
+do {
+  try FileHandle.standardOutput.write(run(Array(CommandLine.arguments.dropFirst())))
+} catch {
+  let error = error as? OrchardError
+    ?? OrchardError(code: .failed, message: error.localizedDescription, hint: nil)
+  FileHandle.standardError.write(error.jsonLine())
+  exit(error.code.exitCode)
 }
