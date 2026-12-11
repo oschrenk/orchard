@@ -20,17 +20,24 @@ private typealias FetchSections = @convention(c) (
   AnyObject, Selector, AnyObject, UnsafeMutablePointer<NSError?>
 ) -> AnyObject?
 
+/// A new `REMStore`, after a check that every class has every selector in `selectors`.
+private func kitStore(_ selectors: [String: [String]]) throws -> NSObject {
+  guard dlopen(frameworkPath, RTLD_NOW) != nil,
+        selectors.allSatisfy({ name, selectors in
+          selectors.allSatisfy { NSClassFromString(name)?.instancesRespond(to: NSSelectorFromString($0)) == true }
+        }),
+        let storeClass = NSClassFromString("REMStore") as? NSObject.Type
+  else {
+    throw OrchardError(code: .failed, message: "ReminderKit is not available on this macOS.", hint: nil)
+  }
+  return storeClass.init()
+}
+
 /// Every list without the groups, in the order Reminders.app shows them.
 func kitLists() throws -> [KitList] {
   let enumerate = NSSelectorFromString("enumerateAllListsWithBlock:")
   let fetch = NSSelectorFromString("fetchListSectionsWithListObjectID:error:")
-  guard dlopen(frameworkPath, RTLD_NOW) != nil,
-        let storeClass = NSClassFromString("REMStore") as? NSObject.Type,
-        storeClass.instancesRespond(to: enumerate), storeClass.instancesRespond(to: fetch)
-  else {
-    throw OrchardError(code: .failed, message: "ReminderKit is not available on this macOS.", hint: nil)
-  }
-  let store = storeClass.init()
+  let store = try kitStore(["REMStore": [NSStringFromSelector(enumerate), NSStringFromSelector(fetch)]])
   let fetchSections = unsafeBitCast(store.method(for: fetch), to: FetchSections.self)
   var lists: [KitList] = []
   var failure: Error?
@@ -65,6 +72,156 @@ func kitLists() throws -> [KitList] {
     throw failure
   }
   return lists
+}
+
+/// The ReminderKit calls of a write. A change item forwards `setPriority:` and `setCompletionDate:`
+/// to its `REMReminderStorage`, so those are checked there.
+private let writeSelectors = [
+  "REMStore": ["fetchReminderWithObjectID:error:", "fetchListWithObjectID:error:"],
+  "REMSaveRequest": [
+    "initWithStore:", "updateReminder:", "updateList:", "addReminderWithTitle:toListChangeItem:",
+    "saveSynchronouslyWithError:",
+  ],
+  "REMReminderChangeItem": [
+    "setTitleAsString:", "setNotesAsString:", "setDueDateComponents:", "setCompleted:", "attachmentContext",
+  ],
+  "REMReminderStorage": ["setPriority:", "setCompletionDate:"],
+  "REMReminderAttachmentContextChangeItem": ["setURLAttachmentWithURL:", "removeURLAttachments"],
+  "REMListChangeItem": ["addReminderChangeItem:"],
+]
+
+private typealias Call = @convention(c) (AnyObject, Selector) -> AnyObject?
+private typealias CallObject = @convention(c) (AnyObject, Selector, AnyObject?) -> AnyObject?
+private typealias CallObjects = @convention(c) (AnyObject, Selector, AnyObject?, AnyObject?) -> AnyObject?
+private typealias SetObject = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
+private typealias SetInt = @convention(c) (AnyObject, Selector, Int) -> Void
+private typealias SetBool = @convention(c) (AnyObject, Selector, ObjCBool) -> Void
+private typealias Perform = @convention(c) (AnyObject, Selector, UnsafeMutablePointer<NSError?>) -> ObjCBool
+private typealias Fetch = @convention(c) (AnyObject, Selector, AnyObject, UnsafeMutablePointer<NSError?>) -> AnyObject?
+private typealias Initialize = @convention(c) (Unmanaged<AnyObject>, Selector, AnyObject) -> Unmanaged<AnyObject>?
+
+/// The implementation of `name` on `target`; a forwarded selector gets the forwarding one.
+private func imp<T>(_ target: NSObject, _ name: String, _: T.Type) -> (T, Selector) {
+  let selector = NSSelectorFromString(name)
+  return (unsafeBitCast(target.method(for: selector), to: T.self), selector)
+}
+
+@discardableResult
+private func send(_ target: NSObject, _ name: String, _ argument: AnyObject? = nil) -> NSObject? {
+  let (call, selector) = imp(target, name, CallObject.self)
+  return call(target, selector, argument) as? NSObject
+}
+
+private func set(_ target: NSObject, _ name: String, _ value: AnyObject?) {
+  let (call, selector) = imp(target, name, SetObject.self)
+  call(target, selector, value)
+}
+
+/// Saves `edit` to the reminder with ID `id`, or to a new reminder when `id` is `nil`, and returns its ID.
+/// A new reminder goes into `list`; an existing one moves there when `list` names another list.
+func kitSave(_ edit: ReminderEdit, reminder id: String?, list listID: String?) throws -> String {
+  let store = try kitStore(writeSelectors)
+  let request = try saveRequest(store)
+  let item = try changeItem(store: store, request: request, title: edit.title, reminder: id, list: listID)
+  if id != nil, let title = edit.title {
+    set(item, "setTitleAsString:", title as NSString)
+  }
+  apply(edit, to: item)
+  let (save, selector) = imp(request, "saveSynchronouslyWithError:", Perform.self)
+  var error: NSError?
+  guard save(request, selector, &error).boolValue else {
+    throw OrchardError(
+      code: .failed, message: "ReminderKit did not save: \(error?.localizedDescription ?? "no reason given").",
+      hint: nil
+    )
+  }
+  return try uuid(cast(item.value(forKey: "objectID"), NSObject.self))
+}
+
+private func saveRequest(_ store: NSObject) throws -> NSObject {
+  let initWithStore = NSSelectorFromString("initWithStore:")
+  guard let requestClass = NSClassFromString("REMSaveRequest") as? NSObject.Type,
+        let allocated = requestClass.perform(NSSelectorFromString("alloc")),
+        let initialize = class_getMethodImplementation(requestClass, initWithStore),
+        let request = unsafeBitCast(initialize, to: Initialize.self)(allocated, initWithStore, store)?
+          .takeRetainedValue() as? NSObject
+  else {
+    throw OrchardError(code: .failed, message: "ReminderKit did not create a save request.", hint: nil)
+  }
+  return request
+}
+
+/// The `REMList` or `REMReminder` with this ID, or `nil` when there is none.
+private func fetch(_ store: NSObject, _ entity: String, _ id: String) -> NSObject? {
+  guard let uuid = UUID(uuidString: id),
+        let objectID = (NSClassFromString(entity) as? NSObject.Type)?
+          .perform(NSSelectorFromString("objectIDWithUUID:"), with: uuid)?.takeUnretainedValue()
+  else { return nil }
+  let name = entity == "REMList" ? "fetchListWithObjectID:error:" : "fetchReminderWithObjectID:error:"
+  let (call, selector) = imp(store, name, Fetch.self)
+  var error: NSError?
+  return call(store, selector, objectID, &error) as? NSObject
+}
+
+/// The change item of the reminder `id`, moved to `listID` when that is another list,
+/// or of a new reminder with `title` in `listID`.
+private func changeItem(
+  store: NSObject, request: NSObject, title: String?, reminder id: String?, list listID: String?
+) throws -> NSObject {
+  var listItem: NSObject?
+  if let listID {
+    guard let list = fetch(store, "REMList", listID) else {
+      throw OrchardError(
+        code: .notFound, message: "No reminder list with ID \(listID).",
+        hint: "Run `orchard reminders lists` to see IDs."
+      )
+    }
+    listItem = send(request, "updateList:", list)
+  }
+  guard let id else {
+    let (call, selector) = imp(request, "addReminderWithTitle:toListChangeItem:", CallObjects.self)
+    return try cast(call(request, selector, title as NSString?, listItem), NSObject.self)
+  }
+  guard let reminder = fetch(store, "REMReminder", id) else {
+    throw OrchardError(
+      code: .notFound, message: "No reminder with ID \(id).", hint: "Run `orchard reminders find` to see IDs."
+    )
+  }
+  let item = try cast(send(request, "updateReminder:", reminder), NSObject.self)
+  let current = (reminder.value(forKey: "listID") as? NSObject)?.value(forKey: "uuid") as? UUID
+  if let listItem, current != listID.flatMap(UUID.init(uuidString:)) {
+    set(listItem, "addReminderChangeItem:", item)
+  }
+  return item
+}
+
+/// Sets every field of `edit` except the title and the list.
+private func apply(_ edit: ReminderEdit, to item: NSObject) {
+  if let notes = edit.notes {
+    set(item, "setNotesAsString:", notes as NSString?)
+  }
+  if let url = edit.url, let attachments = send(item, "attachmentContext") {
+    if let url {
+      set(attachments, "setURLAttachmentWithURL:", url as NSURL)
+    } else {
+      let (call, selector) = imp(attachments, "removeURLAttachments", Call.self)
+      _ = call(attachments, selector)
+    }
+  }
+  if let priority = edit.priority {
+    let (call, selector) = imp(item, "setPriority:", SetInt.self)
+    call(item, selector, priority.stored)
+  }
+  if let due = edit.due {
+    set(item, "setDueDateComponents:", due as NSDateComponents?)
+  }
+  if let completed = edit.completed {
+    let (call, selector) = imp(item, "setCompleted:", SetBool.self)
+    call(item, selector, ObjCBool(completed != nil))
+    if let completed {
+      set(item, "setCompletionDate:", completed as NSDate)
+    }
+  }
 }
 
 /// The UUID string of a `REMObjectID`; it equals the EventKit identifier.

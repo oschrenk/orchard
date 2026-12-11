@@ -24,7 +24,7 @@ struct Command {
 
 let groups: [[String]: String] = [
   []: "CLI for Apple personal data apps on macOS. Output is JSON.",
-  ["reminders"]: "Read reminders and lists from Reminders.app.",
+  ["reminders"]: "Read and write reminders in Reminders.app.",
 ]
 
 let commands: [Command] = [
@@ -63,6 +63,38 @@ let commands: [Command] = [
     examples: ["orchard reminders get F0EAC5BD-E70D-4617-904A-2E60784894A5"],
     run: { try reminderJSON(id: $0.arguments[0]) }
   ),
+  Command(
+    path: ["reminders", "add"],
+    summary: "Create a reminder and print it as it reads back, as a JSON object.",
+    options: [Option(name: "--title", value: "TEXT", help: "The title. Required.")] + editOptions,
+    examples: [
+      "orchard reminders add --title 'Pay invoice'",
+      "orchard reminders add --title 'Call Anna' --list 9E8F0A1B-2C3D-4E5F-6071-8293A4B5C6D7 --due 2026-12-12T09:00",
+    ],
+    run: addJSON
+  ),
+  Command(
+    path: ["reminders", "update"],
+    summary: "Change the given fields of a reminder and print it as it reads back. \"\" removes a field.",
+    arguments: ["ID"],
+    options: [Option(name: "--title", value: "TEXT", help: "The new title.")] + editOptions + [
+      Option(name: "--completed", value: "WHEN", help: "now or a date to complete it, \"\" to reopen it."),
+    ],
+    examples: [
+      "orchard reminders update F0EAC5BD-E70D-4617-904A-2E60784894A5 --priority high --notes ''",
+      "orchard reminders update F0EAC5BD-E70D-4617-904A-2E60784894A5 --completed now",
+    ],
+    run: updateJSON
+  ),
+]
+
+/// The flags that `add` and `update` share.
+let editOptions = [
+  Option(name: "--list", value: "ID", help: "The list; without it `add` uses the default list, `update` moves."),
+  Option(name: "--notes", value: "TEXT", help: "The notes."),
+  Option(name: "--url", value: "URL", help: "The URL that Reminders.app shows."),
+  Option(name: "--priority", value: "WORD", help: "none, low, medium or high."),
+  Option(name: "--due", value: "DATE", help: "2026-12-12 (all day), 2026-12-12T09:00, or a form that `get` prints."),
 ]
 
 func commandLine(_ path: [String]) -> String {

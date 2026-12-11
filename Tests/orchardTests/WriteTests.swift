@@ -1,0 +1,40 @@
+import Foundation
+@testable import orchard
+import Testing
+
+@Test(arguments: ["2026-12-12", "2026-12-12T09:00:00", "2026-12-12T09:00:00+01:00[Europe/Amsterdam]"])
+func dueReadsBackEveryFormThatGetPrints(text: String) throws {
+  let components = try #require(parseDue(text, in: amsterdam))
+  #expect(try Due(components: components).string() == text)
+}
+
+@Test func dueWithoutSecondsIsTimedInTheGivenZone() throws {
+  let components = try #require(parseDue("2026-12-12T09:00", in: amsterdam))
+  #expect(try Due(components: components).string() == "2026-12-12T09:00:00+01:00[Europe/Amsterdam]")
+}
+
+@Test(arguments: ["2026-12-12T09:00:00+01:00", "2026-12-12T09:00:00+01:00[Nowhere/Zone]", "12.12.2026"])
+func dueRejectsOtherForms(text: String) {
+  #expect(parseDue(text, in: amsterdam) == nil)
+}
+
+@Test func editKeepsAbsentFlagsAndClearsEmptyOnes() throws {
+  let now = Date(timeIntervalSince1970: 0)
+  let edit = try ReminderEdit(
+    Invocation(options: ["--notes": "", "--url": "", "--due": "", "--completed": "", "--priority": "low"]),
+    path: ["reminders", "update"], timeZone: amsterdam, now: now
+  )
+  #expect(edit.title == nil && edit.list == nil)
+  #expect(edit.notes == .some(nil) && edit.url == .some(nil) && edit.due == .some(nil))
+  #expect(edit.completed == .some(nil))
+  #expect(edit.priority == .low)
+  let done = try ReminderEdit(Invocation(options: ["--completed": "now"]), path: [], now: now)
+  #expect(done.completed == .some(now))
+  #expect(done.notes == nil && done.url == nil && done.due == nil)
+}
+
+@Test(arguments: [(Priority.none, 0), (.low, 9), (.medium, 5), (.high, 1)] as [(Priority, Int)])
+func priorityWritesTheNumberThatReadsBackAsTheSameWord(priority: Priority, stored: Int) {
+  #expect(priority.stored == stored)
+  #expect(Priority(stored: stored) == priority)
+}

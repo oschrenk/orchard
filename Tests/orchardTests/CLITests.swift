@@ -40,6 +40,14 @@ func exitCodes(code: OrchardError.Code, exitCode: Int32) {
   ["reminders", "get"],
   ["reminders", "get", "A", "B"],
   ["reminders", "lists", "extra"],
+  ["reminders", "add"],
+  ["reminders", "add", "--title", ""],
+  ["reminders", "add", "--title", "T", "--completed", "now"],
+  ["reminders", "update", "ID", "--priority", "urgent"],
+  ["reminders", "update", "ID", "--due", "12.12.2026"],
+  ["reminders", "update", "ID", "--url", "example"],
+  ["reminders", "update", "ID", "--completed", "yesterday"],
+  ["reminders", "update", "ID", "--list", ""],
   ["reminders", "nope"],
   ["reminders"],
   [],
@@ -54,6 +62,8 @@ func parseErrorsAreUsage(arguments: [String]) throws {
   ["reminders", "lists", "--help"],
   ["reminders", "find", "-h"],
   ["reminders", "get", "--help"],
+  ["reminders", "add", "--help"],
+  ["reminders", "update", "--help"],
   ["version", "--help"],
 ])
 func commandHelpHasExamples(arguments: [String]) throws {
@@ -63,7 +73,7 @@ func commandHelpHasExamples(arguments: [String]) throws {
 
 @Test func groupHelpListsCommands() throws {
   let help = try output(["reminders", "--help"])
-  for name in ["lists", "find", "get"] {
+  for name in ["lists", "find", "get", "add", "update"] {
     #expect(help.contains("  \(name) "))
   }
   #expect(try output(["--help"]).contains("  reminders "))

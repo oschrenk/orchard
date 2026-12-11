@@ -86,6 +86,16 @@ struct Reminder: Encodable, Equatable {
 enum Priority: String, Encodable {
   case none, low, medium, high
 
+  /// The number that Reminders.app writes for this word.
+  var stored: Int {
+    switch self {
+    case .none: 0
+    case .low: 9
+    case .medium: 5
+    case .high: 1
+    }
+  }
+
   /// 0 none, 1-4 high, 5 medium, 6-9 low. A number outside 0-9 reads as none.
   init(stored: Int) {
     switch stored {
